@@ -1,4 +1,4 @@
-name: Deploy SW Rig Studio V2 ZIP
+name: Deploy SW Rig Studio V2 Fix
 on:
   push:
     branches: [main, master]
@@ -18,21 +18,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Extract source ZIP
+      - name: Prepare V2 source
+        shell: bash
         run: |
-          mkdir -p app
-          unzip -q SW-Rig-Studio-V2.zip -d app
-          test -f app/package.json
-      - name: Install and test
-        working-directory: app
+          set -euo pipefail
+          zip=$(find . -maxdepth 2 -type f -iname 'SW-Rig-Studio-V2*.zip' -print | sort | head -n 1)
+          if [[ -n "$zip" ]]; then
+            mkdir -p "$RUNNER_TEMP/sw-rig-source"
+            unzip -oq "$zip" -d "$RUNNER_TEMP/sw-rig-source"
+            pkg=$(find "$RUNNER_TEMP/sw-rig-source" -maxdepth 3 -name package.json -type f -print -quit)
+            test -n "$pkg"
+            app=$(dirname "$pkg")
+          else
+            test -f package.json
+            app="$GITHUB_WORKSPACE"
+          fi
+          test -f "$app/index.html"
+          test -f "$app/face.html"
+          echo "APP_DIR=$app" >> "$GITHUB_ENV"
+      - name: Install, test and build
+        shell: bash
         run: |
+          set -euo pipefail
+          cd "$APP_DIR"
           npm install --no-audit --no-fund
           npm test
           npm run build
+          test -s dist/index.html
+          test -s dist/face.html
+          touch dist/.nojekyll
+          mkdir -p "$RUNNER_TEMP/sw-rig-pages"
+          cp -a dist/. "$RUNNER_TEMP/sw-rig-pages/"
+          ls -la "$RUNNER_TEMP/sw-rig-pages"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: app/dist
+          path: ${{ runner.temp }}/sw-rig-pages
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -40,6 +61,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy
+      - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Print published URL
+        run: |
+          echo "Open: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
