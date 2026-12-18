@@ -1,86 +1,62 @@
 name: Deploy SW Rig Studio PWA
-
 on:
   push:
     branches: [main, master]
+    paths-ignore: ['SW-Rig-Studio-Android-*.zip']
   workflow_dispatch:
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
   group: pages
   cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Extract Latest PWA ZIP
+      - name: Select PWA source
+        shell: bash
         run: |
-          ZIP=$(find . -maxdepth 1 -type f \
-            -name 'SW-Rig-Studio-V*.zip' \
-            | sort -V | tail -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "Source PWA ZIP tidak ditemukan"
-            exit 1
-          fi
-
-          echo "Using $ZIP"
-          mkdir -p app
-          unzip -oq "$ZIP" -d app
-          test -f app/package.json
-
-      - name: Install Dependencies
-        working-directory: app
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
+          set -euo pipefail
+          zip=$(find . -maxdepth 1 -type f -iname 'SW-Rig-Studio-V*.zip' | sort -V | tail -n1)
+          if [[ -n "$zip" ]]; then
+            app="$RUNNER_TEMP/sw-pwa"
+            mkdir -p "$app"
+            echo "Selected source: $zip"
+            unzip -q "$zip" -d "$app"
           else
-            npm install --no-audit --no-fund
+            app="$GITHUB_WORKSPACE"
           fi
-
-      - name: Run Tests
-        working-directory: app
-        run: npm run test --if-present
-
-      - name: Build PWA
-        working-directory: app
+          test -f "$app/package.json"
+          echo "APP_DIR=$app" >> "$GITHUB_ENV"
+      - name: Test and build
+        shell: bash
         run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          npm install --no-audit --no-fund
+          npm test
           npm run build
           test -s dist/index.html
           test -s dist/face.html
           test -s dist/sw.js
           touch dist/.nojekyll
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages
-        uses: actions/upload-pages-artifact@v3
+          cp -a dist "$RUNNER_TEMP/sw-pages"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: app/dist
-
+          path: ${{ runner.temp }}/sw-pages
   deploy:
     needs: build
     runs-on: ubuntu-latest
-
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-
     steps:
       - name: Deploy
         id: deployment
