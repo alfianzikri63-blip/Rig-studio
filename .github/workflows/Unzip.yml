@@ -1,0 +1,48 @@
+name: Deploy PWA from ZIP
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Extract PWA ZIP
+        run: |
+          mkdir -p ./site
+          unzip -o "SW-Rig-Studio-V7.9.1.zip" -d ./site
+          if [ -f "./site/index.html" ]; then
+            echo "Root OK"
+          else
+            SUBDIR=$(find ./site -mindepth 1 -maxdepth 2 -name "index.html" -exec dirname {} \; | head -n 1)
+            cp -r "$SUBDIR"/. ./site/
+          fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './site'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
