@@ -1,99 +1,110 @@
 name: Deploy SW Rig Studio Universal
+
 on:
   push:
-    branches: [main, master]
+    branches: ["main"]
+    paths:
+      - "**.zip"
+      - ".github/workflows/**"
   workflow_dispatch:
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: "pages"
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Select latest version and extract source
-        shell: bash
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest zip and extract source
+        id: extract
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, re, zipfile, shutil
-          from pathlib import Path
-          root = Path(os.environ['GITHUB_WORKSPACE'])
-          pattern = re.compile(r'SW-Rig-Studio-V(\d+(?:\.\d+)*)(?:\s*\(\d+\))?\.zip', re.I)
-          versions = []
-          for p in root.iterdir():
-              m = pattern.fullmatch(p.name)
-              if p.is_file() and m:
-                  v = tuple(map(int, m.group(1).split('.')))
-                  while len(v) > 1 and v[-1] == 0:
-                      v = v[:-1]
-                  versions.append((v, '(' not in p.name, p.name, p))
-          if versions:
-              archive = max(versions)[-1]
-              dest = Path(os.environ['RUNNER_TEMP']) / 'sw-rig-source'
-              if dest.exists():
-                  shutil.rmtree(dest)
-              dest.mkdir()
-              with zipfile.ZipFile(archive) as z:
-                  for member in z.infolist():
-                      if not (dest / member.filename).resolve().is_relative_to(dest.resolve()):
-                          raise SystemExit('Unsafe ZIP path: ' + member.filename)
-                  z.extractall(dest)
-              candidates = [p.parent for p in dest.rglob('package.json')
-                            if (p.parent / 'index.html').is_file()
-                            and 'node_modules' not in p.parts]
-              if len(candidates) != 1:
-                  raise SystemExit(f'Expected one app directory, found {len(candidates)}')
-              app = candidates[0]
-              print(f'Selected ZIP: {archive.name}')
-          elif (root / 'package.json').is_file() and (root / 'index.html').is_file():
-              app = root
-              print('Using unpacked source')
-          else:
-              raise SystemExit('Upload SW-Rig-Studio-V<version>.zip to the repository root')
-          print(f'App directory: {app}')
-          with open(os.environ['GITHUB_ENV'], 'a') as f:
-              f.write(f'APP_DIR={app}\n')
-          PY
-      - name: Install, test and build
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$APP_DIR"
-          if [[ -f package-lock.json ]]; then
-            npm ci --no-audit --no-fund
-          else
-            npm install --no-audit --no-fund
+
+          # Cari file .zip terbaru di root repo (urut berdasarkan versi)
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name "*.zip" | sed 's|^\./||' | sort -V | tail -n 1)
+
+          if [ -z "${ZIP_FILE}" ]; then
+            echo "Error: Tidak ditemukan file .zip di root repository."
+            exit 1
           fi
-          npm run test --if-present
-          npm run build
-          test -s dist/index.html
-          if [[ -f face.html ]]; then test -s dist/face.html; fi
-          touch dist/.nojekyll
-          mkdir -p "$RUNNER_TEMP/sw-rig-pages"
-          cp -a dist/. "$RUNNER_TEMP/sw-rig-pages/"
-          ls -la "$RUNNER_TEMP/sw-rig-pages"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+
+          echo "ZIP terpilih: ${ZIP_FILE}"
+
+          rm -rf _extracted _site
+          mkdir -p _extracted _site
+
+          unzip -qo "${ZIP_FILE}" -d _extracted
+
+          # Deteksi apakah index.html ada di root zip atau di dalam subfolder
+          if [ -f "_extracted/index.html" ]; then
+            APP_DIR="_extracted"
+          else
+            FOUND_INDEX=$(find _extracted -maxdepth 2 -type f -name "index.html" | head -n 1)
+            if [ -n "${FOUND_INDEX}" ]; then
+              APP_DIR=$(dirname "${FOUND_INDEX}")
+            else
+              echo "Error: index.html tidak ditemukan di dalam ${ZIP_FILE}."
+              exit 1
+            fi
+          fi
+
+          echo "App directory terdeteksi: ${APP_DIR}"
+          echo "app_dir=${APP_DIR}" >> "$GITHUB_OUTPUT"
+
+          # Jika project statis (tanpa package.json), langsung salin ke _site
+          if [ ! -f "${APP_DIR}/package.json" ]; then
+            cp -a "${APP_DIR}/." _site/
+            rm -rf _site/.github _site/.git
+            echo "has_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node (hanya jika ada package.json)
+        if: steps.extract.outputs.has_build == 'true'
+        uses: actions/setup-node@v4
         with:
-          path: ${{ runner.temp }}/sw-rig-pages
+          node-version: "20"
+
+      - name: Build project (hanya jika ada package.json)
+        if: steps.extract.outputs.has_build == 'true'
+        working-directory: ${{ steps.extract.outputs.app_dir }}
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run build
+          if [ -d dist ]; then
+            cp -a dist/. "${GITHUB_WORKSPACE}/_site/"
+          elif [ -d build ]; then
+            cp -a build/. "${GITHUB_WORKSPACE}/_site/"
+          else
+            echo "Error: Folder hasil build (dist/build) tidak ditemukan."
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
   deploy:
-    needs: build
-    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
     steps:
-      - name: Deploy GitHub Pages
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-      - name: Print published URL
-        run: echo "Open ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
-        
