@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -23,17 +23,38 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Extract PWA ZIP
         run: |
+          set -e
+          rm -rf ./site
           mkdir -p ./site
           unzip -o "SW-Rig-Studio-V7.9.1.zip" -d ./site
-          if [ -f "./site/index.html" ]; then
-            echo "Root OK"
-          else
+          if [ ! -f "./site/index.html" ]; then
             SUBDIR=$(find ./site -mindepth 1 -maxdepth 2 -name "index.html" -exec dirname {} \; | head -n 1)
-            cp -r "$SUBDIR"/. ./site/
+            if [ -n "$SUBDIR" ] && [ "$SUBDIR" != "./site" ]; then
+              cp -r "$SUBDIR"/. ./site/
+            fi
           fi
+
+      - name: Sync extracted files to branch
+        run: |
+          set -e
+          rm -rf ./extracted_work
+          mkdir -p ./extracted_work
+          cp -r ./site/. ./extracted_work/
+          cd ./extracted_work
+          git init -b extracted-build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "chore: extract SW-Rig-Studio-V7.9.1.zip"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -f origin HEAD:extracted-build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
