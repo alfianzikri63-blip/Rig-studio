@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f1020" />
+  <title>SW Animation Studio — V7.9.0</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./public/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">SW</div>
+        <span>SW Animation Studio</span>
+        <span class="ver-pill">V7.9.0</span>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnSnap" title="PNG Snapshot">📷</button>
+        <button class="pill-btn primary" id="btnRecord">● Record</button>
+      </div>
+    </header>
+
+    <div class="ws-bar">
+      <button class="ws-btn active" data-ws="character">Character Studio</button>
+      <button class="ws-btn" data-ws="production">Production Studio</button>
+    </div>
+
+    <main class="workspace">
+      <section class="viewport-wrap">
+        <canvas id="stageCanvas"></canvas>
+        <div class="hud-top">
+          <div class="hud-chip"><span id="hudFps">-- FPS</span> &nbsp;|&nbsp; <span id="hudRatio">9:16</span></div>
+          <div class="hud-chip" id="hudModel">Built-in Chibi</div>
+        </div>
+        <div class="sub-overlay hidden" id="subOverlay">
+          <span class="sub-text" id="subText"></span>
+        </div>
+        <div class="hud-bottom">
+          <div class="ratio-group">
+            <button class="ratio-btn active" data-ratio="9:16">9:16</button>
+            <button class="ratio-btn" data-ratio="16:9">16:9</button>
+            <button class="ratio-btn" data-ratio="1:1">1:1</button>
+          </div>
+          <div class="row" style="gap:4px">
+            <div class="bg-group">
+              <div class="bg-swatch" data-bg="#15182e" style="background:#15182e" title="Dark Navy"></div>
+              <div class="bg-swatch" data-bg="#00b140" style="background:#00b140" title="Green Screen"></div>
+              <div class="bg-swatch" data-bg="#f8fafc" style="background:#f8fafc" title="White"></div>
+              <div class="bg-swatch" data-bg="#3b2667" style="background:#3b2667" title="Lavender"></div>
+            </div>
+            <button class="icon-btn" id="btnExpand" title="Toggle preview height">↕</button>
+            <button class="icon-btn" id="btnFullscreen" title="Fullscreen">⛶</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel-wrap">
+        <nav class="tab-bar">
+          <button class="tab-btn active" data-tab="rig">Rig</button>
+          <button class="tab-btn" data-tab="face">Smart Eye</button>
+          <button class="tab-btn" data-tab="director">Director</button>
+          <button class="tab-btn" data-tab="export">Export</button>
+        </nav>
+
+        <div class="panel-scroll">
+          <!-- RIG PANEL -->
+          <div data-panel="rig">
+            <div class="card">
+              <div class="card-head">
+                <span>Character Model</span>
+                <span class="muted" id="modelStatus">Built-in Crew Chibi active</span>
+              </div>
+              <div class="grid-2">
+                <label class="btn primary" style="cursor:pointer">
+                  ↑ Upload GLB
+                  <input type="file" id="glbInput" accept=".glb,.gltf" hidden />
+                </label>
+                <button class="btn" id="btnBuiltIn">Built-in Chibi</button>
+              </div>
+              <label class="field">Embedded Animation Clip
+                <select id="selClip"><option>Built-in procedural rig</option></select>
+              </label>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span>Quick Pose Library</span>
+                <label class="muted" style="display:flex;align-items:center;gap:4px;cursor:pointer">
+                  <input type="checkbox" id="chkAnimate" checked /> Animate
+                </label>
+              </div>
+              <div class="grid-4">
+                <button class="btn small active" data-pose="idle">Idle</button>
+                <button class="btn small" data-pose="a-pose">A-Pose</button>
+                <button class="btn small" data-pose="wave">Wave</button>
+                <button class="btn small" data-pose="talk">Talk</button>
+                <button class="btn small" data-pose="point">Point</button>
+                <button class="btn small" data-pose="walk">Walk</button>
+                <button class="btn small" data-pose="cheer">Cheer</button>
+                <button class="btn small" data-cam="full">Reset Cam</button>
+              </div>
+              <div>
+                <div class="slider-row"><span>Animation Speed</span><span id="lblSpeed">1.0x</span></div>
+                <input type="range" id="rngSpeed" min="0.2" max="2.5" step="0.1" value="1.0" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span>Wrist Stabilizer (Anti-Pinch)</span>
+                <span class="status-ok" id="wristStatus">L – | R –</span>
+              </div>
+              <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="chkWristFix" checked /> Enable Swing-Twist Clamp on GLB
+              </label>
+              <div>
+                <div class="slider-row"><span>Max Wrist Twist</span><span id="lblMaxTwist">22°</span></div>
+                <input type="range" id="rngMaxTwist" min="0" max="60" value="22" />
+              </div>
+              <div>
+                <div class="slider-row"><span>ForeArm Transfer</span><span id="lblTransfer">65%</span></div>
+                <input type="range" id="rngTransfer" min="0" max="100" value="65" />
+              </div>
+              <label class="field">Twist Axis
+                <select id="selTwistAxis">
+                  <option value="y" selected>Y (Mixamo default)</option>
+                  <option value="x">X</option>
+                  <option value="z">Z</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><span>Camera Presets</span></div>
+              <div class="grid-4">
+                <button class="btn small" data-cam="full">Full Body</button>
+                <button class="btn small" data-cam="medium">Medium</button>
+                <button class="btn small" data-cam="closeup">Close-up</button>
+                <button class="btn small" data-cam="angle45">45° Angle</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SMART EYE & MOUTH PANEL -->
+          <div data-panel="face" class="hidden">
+            <div class="card">
+              <div class="card-head">
+                <span>Smart Eye Preview (Modular Solid Sclera)</span>
+                <span class="status-ok">Layered Canvas</span>
+              </div>
+              <div class="grid-2" style="margin-bottom:4px">
+                <select id="selFacePack">
+                  <option value="vector" selected>Smart Vector (Built-in)</option>
+                  <option value="male-chibi-v1">Male Chibi PNG (L/R)</option>
+                  <option value="female-chibi-v1">Female Chibi PNG (L/R)</option>
+                </select>
+                <label class="btn small primary" style="cursor:pointer;display:flex;align-items:center;justify-content:center">
+                  ↑ Import Pack ZIP
+                  <input type="file" id="faceZipInput" accept=".zip" hidden />
+                </label>
+              </div>
+              <div class="muted" id="facePackStatus">Smart Vector Canvas aktif</div>
+              <div class="face-mini-wrap">
+                <canvas id="facePreviewCanvas" width="360" height="220"></canvas>
+              </div>
+              <div class="grid-4">
+                <button class="btn small active" data-expr="normal">Normal</button>
+                <button class="btn small" data-expr="half">Half</button>
+                <button class="btn small" data-expr="closed">Closed</button>
+                <button class="btn small" data-expr="happy">Happy</button>
+                <button class="btn small" data-expr="surprise">Surprise</button>
+                <button class="btn small" data-expr="angry">Angry</button>
+                <button class="btn small" data-expr="sad">Sad</button>
+                <button class="btn small" data-expr="serious">Serious</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span>Gaze, Pupil & Blink</span>
+                <label class="muted" style="display:flex;align-items:center;gap:4px">
+                  <input type="checkbox" id="chkAutoBlink" checked /> Auto Blink
+                </label>
+              </div>
+              <div>
+                <div class="slider-row"><span>Gaze X</span><span>← / →</span></div>
+                <input type="range" id="rngGazeX" min="-1" max="1" step="0.05" value="0" />
+              </div>
+              <div>
+                <div class="slider-row"><span>Gaze Y</span><span>↓ / ↑</span></div>
+                <input type="range" id="rngGazeY" min="-1" max="1" step="0.05" value="0" />
+              </div>
+              <div>
+                <div class="slider-row"><span>Pupil Size</span><span>0.6x–1.35x</span></div>
+                <input type="range" id="rngPupil" min="0.6" max="1.35" step="0.05" value="1" />
+              </div>
+              <div class="grid-4">
+                <button class="btn small" id="btnBlink">Blink</button>
+                <button class="btn small" id="btnWinkL">Wink L</button>
+                <button class="btn small" id="btnWinkR">Wink R</button>
+                <button class="btn small" onclick="document.getElementById('rngGazeX').value=0;document.getElementById('rngGazeY').value=0;">Center</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span>Male Mouth & Viseme</span>
+                <span class="muted">No colored lips</span>
+              </div>
+              <div class="grid-4">
+                <button class="btn small active" data-viseme="neutral">Neutral</button>
+                <button class="btn small" data-viseme="MBP">MBP</button>
+                <button class="btn small" data-viseme="A">A</button>
+                <button class="btn small" data-viseme="IE">I / E</button>
+                <button class="btn small" data-viseme="OU">O / U</button>
+                <button class="btn small" data-viseme="smile">Smile</button>
+                <button class="btn small" data-viseme="laugh">Laugh</button>
+                <button class="btn small" data-viseme="sad">Sad</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- DIRECTOR & TIMELINE PANEL -->
+          <div data-panel="director" class="hidden">
+            <div class="card">
+              <div class="card-head">
+                <span>AI Director & Auto Animate</span>
+                <span class="status-warn" id="aiStatus">Local fallback ready</span>
+              </div>
+              <label class="field">Gemini API Key (tersimpan lokal di browser, tidak masuk repo)
+                <input type="password" id="inpApiKey" placeholder="AIza... (opsional)" />
+              </label>
+              <label class="field">Naskah / Dialog
+                <textarea id="inpScript" placeholder="Tulis naskah episode di sini..."></textarea>
+              </label>
+              <div class="grid-2">
+                <label class="field">Durasi (detik)
+                  <input type="number" id="inpDuration" value="10" min="3" max="300" />
+                </label>
+                <label class="btn" style="cursor:pointer;display:flex;align-items:center;justify-content:center;margin-top:16px">
+                  ♫ Import WAV/MP3
+                  <input type="file" id="audioInput" accept="audio/*" hidden />
+                </label>
+              </div>
+              <div class="muted" id="audioStatus">Lip-sync audio: mode amplitudo (bukan fonem presisi).</div>
+              <button class="btn primary" id="btnAutoAnimate">✨ Auto Animate</button>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span>Timeline</span>
+                <span class="muted" id="tlTimeLabel">0.0s / 10.0s</span>
+              </div>
+              <div class="grid-2">
+                <button class="btn primary" id="btnTlPlay">▶ Play</button>
+                <button class="btn" id="btnTlReset">↺ Reset</button>
+              </div>
+              <div class="tl-track"><div class="tl-head"><span>BODY POSE</span></div><div class="tl-bar" id="tlBody"></div></div>
+              <div class="tl-track"><div class="tl-head"><span>EXPRESSION</span></div><div class="tl-bar" id="tlExpr"></div></div>
+              <div class="tl-track"><div class="tl-head"><span>CAMERA</span></div><div class="tl-bar" id="tlCam"></div></div>
+            </div>
+          </div>
+
+          <!-- EXPORT & STORAGE PANEL -->
+          <div data-panel="export" class="hidden">
+            <div class="card">
+              <div class="card-head"><span>Video Production Export</span></div>
+              <p class="muted" style="margin:0;line-height:1.45">
+                Browser akan memilih <strong>MP4</strong> jika didukung perangkat, atau fallback ke <strong>WebM</strong>. Audio dialog yang di-import ikut direkam ke stream video.
+              </p>
+              <button class="btn primary" id="btnExportVideo">● Start / Stop Recording</button>
+              <div class="status-ok" id="exportFmt">Ready to record</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><span>Local Storage (IndexedDB)</span></div>
+              <button class="btn" id="btnSaveProject">💾 Save Project Locally</button>
+              <div class="muted" id="saveStatus">Data tersimpan lokal dan aman saat update SW.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
